@@ -1,6 +1,6 @@
 # etc-nix
 
-Reusable Nix builds of the Ethereum Classic clients (core-geth, getc, Nethermind, Besu) plus two
+Reusable Nix builds of the Ethereum Classic clients (core-geth, getc, Nethermind, Besu, Retc) plus two
 experiment factories:
 
 - **`lib.mkReplay`** — a consensus-replay machine: feed a client an Era1 archive and re-execute the
@@ -26,7 +26,7 @@ first activation, networking, and reading a deploy's exit status.
 
 ## Outputs
 
-- `lib.{mkReplay,mkDevnet}`
-- `nixosModules.{coreGeth,nethermind,besu,consensusReplay,devnetMesh,devnetNetnsMesh,spamoor,ethNetstats,ethstatsHashrateProxy}`
+- `lib.{mkReplay,mkDevnet,mkRustPlatform}`
+- `nixosModules.{coreGeth,nethermind,besu,retc,consensusReplay,devnetMesh,devnetNetnsMesh,spamoor,ethNetstats,ethstatsHashrateProxy}`
 - `packages` / `overlays.default` — the pinned reference client builds
 - `templates.{replay,devnet}`, `apps.replay`

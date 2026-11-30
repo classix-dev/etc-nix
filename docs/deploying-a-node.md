@@ -11,6 +11,8 @@ cause is not guessable from the symptom.
 | `nixos-rebuild: unrecognized option '--ssh-option'` | [SSH flags](#nixos-rebuild-rejects---ssh-option) |
 | A deploy exits non-zero but the machine looks fine | [Exit status](#a-deploy-exits-non-zero-but-the-machine-looks-fine) |
 | You are about to avoid a source build to keep the installer small | [Installer size](#you-are-about-to-avoid-a-source-build-to-keep-the-installer-small) |
+| A `--build-host` deploy of Retc dies with ssh exit status 255 | [Long remote builds](#a---build-host-deploy-dies-with-ssh-exit-status-255) |
+| You are about to build Retc on a small box | [Building Retc](#you-are-about-to-build-retc-on-a-small-box) |
 
 ## The install "fails" on the first switch and `/run/secrets` is empty
 
@@ -81,3 +83,15 @@ tail` exits 0 whatever the deploy did. Capture the status of the deploy itself, 
 Do not bother. core-geth compiled from source inside the kexec installer on an 8 GB VM
 without trouble, so installer size is not a reason to reach for a stripped first install or a
 prebuilt binary. Pick `-bin.nix` because you want a published release, not out of this fear.
+
+## A `--build-host` deploy dies with ssh exit status 255
+
+`nixos-rebuild` drives the remote build over one ssh session that prints nothing while rustc links, and an idle connection gets dropped somewhere on the path: the deploy fails with `returned non-zero exit status 255` and activates nothing. Keep the session alive:
+
+```
+NIX_SSHOPTS="-o ServerAliveInterval=30 -o ServerAliveCountMax=20" nixos-rebuild switch ...
+```
+
+## You are about to build Retc on a small box
+
+Building Reth's dependency tree on 4 vCPU takes about 40 minutes the first time. On an 8 GB box, give it a swapfile on the data disk (16 GB), point `nix.settings.build-dir` at the data disk and set `nix.settings.cores = 2`, so parallel rustc jobs and the final link fit. Build on the target with `--build-host`, since an aarch64 Mac cannot build x86_64-linux.
