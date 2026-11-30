@@ -10,6 +10,9 @@
     sops-nix.inputs.nixpkgs.follows = "nixpkgs";
     treefmt-nix.url = "github:numtide/treefmt-nix";
     treefmt-nix.inputs.nixpkgs.follows = "nixpkgs";
+    # Retc needs rustc >= 1.96 (nixos-25.11 ships 1.91): pinned toolchain for pkgs/retc.nix.
+    rust-overlay.url = "github:oxalica/rust-overlay";
+    rust-overlay.inputs.nixpkgs.follows = "nixpkgs";
   };
 
   outputs =
@@ -28,6 +31,17 @@
         "aarch64-darwin"
       ];
       forAllSystems = f: nixpkgs.lib.genAttrs devSystems (s: f nixpkgs.legacyPackages.${s});
+
+      # rustPlatform on the pinned toolchain Retc requires; pass it to pkgs/retc.nix.
+      mkRustPlatform =
+        pkgs:
+        let
+          toolchain = (pkgs.extend inputs.rust-overlay.overlays.default).rust-bin.stable."1.96.0".minimal;
+        in
+        pkgs.makeRustPlatform {
+          cargo = toolchain;
+          rustc = toolchain;
+        };
 
       # Client REFERENCE builds the tool ships (explicit versions; the builders have no default).
       # A consumer that wants a different ref calls pkgs/<client>.nix with it (via lib.mkReplay /
@@ -134,12 +148,13 @@
     in
     {
       # ── the tool's public API ──────────────────────────────────────────────────────────
-      lib = { inherit mkReplay mkDevnet; };
+      lib = { inherit mkReplay mkDevnet mkRustPlatform; };
 
       nixosModules = {
         coreGeth = ./modules/clients/core-geth.nix;
         nethermind = ./modules/clients/nethermind.nix;
         besu = ./modules/clients/besu.nix;
+        retc = ./modules/clients/retc.nix;
         consensusReplay = ./modules/validation/consensus-replay.nix;
         devnetMesh = ./modules/devnet/mesh.nix;
         devnetNetnsMesh = ./modules/devnet/netns-mesh.nix;
