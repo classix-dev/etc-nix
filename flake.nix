@@ -64,6 +64,10 @@
           tag = "26.6.1-etc";
           hash = "sha256-DvLCSqVZrR+nz6+OyUkheyIOSELywztnUvcCrATqA4w=";
         };
+        fukuii-bin = pkgs.callPackage ./pkgs/fukuii-bin.nix {
+          version = "0.15.0";
+          hash = "sha256-QIMri28kjchRnQbi7HNzJMrZ9nH08hZMJuEQmH3iTOM=";
+        };
         besu-legacy = pkgs.callPackage ./pkgs/besu-legacy.nix {
           version = "25.11.0";
           hash = "sha256-04Uzu0wC3RNj3fSFUroqyqv57H2v3iCDk7Q62/63CUY=";
@@ -155,6 +159,7 @@
         nethermind = ./modules/clients/nethermind.nix;
         besu = ./modules/clients/besu.nix;
         retc = ./modules/clients/retc.nix;
+        fukuii = ./modules/clients/fukuii.nix;
         consensusReplay = ./modules/validation/consensus-replay.nix;
         devnetMesh = ./modules/devnet/mesh.nix;
         devnetNetnsMesh = ./modules/devnet/netns-mesh.nix;
