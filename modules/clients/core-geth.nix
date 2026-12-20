@@ -478,11 +478,24 @@ let
         MINER_ETHERBASE="$(${deriveEtherbase} ${toString icfg.mining.etherbaseKeyFile})"
       '';
 
-      # One-time genesis init for a private chain (customGenesis). Idempotent: skipped once
-      # chaindata exists. Empty for public instances → their start script stays byte-identical.
+      # One-time genesis init for a private chain (customGenesis). Empty for public instances →
+      # their start script stays byte-identical.
+      # - The path is interpolated so the file itself is copied to the store and lands in the
+      #   system's closure (toString of a path inside a flake points into the flake's source,
+      #   which is not on the box).
+      # - A failed init stops the start: geth would otherwise write its default mainnet genesis
+      #   and run the private chain's network id on it.
+      # - It runs unless both a marker written only after a successful init and chaindata are
+      #   there: chaindata alone may be left by a half-done init, and the marker alone by a reset
+      #   that wiped geth/ (rm -rf, geth removedb). geth init is idempotent on a matching
+      #   database, so a datadir from before the marker just runs it once more; one holding
+      #   another genesis (such as mainnet's, from the failure above) now stops the start until
+      #   it is wiped.
       initStep = lib.optionalString (icfg.customGenesis != null) ''
-        if [ ! -d ${icfg.datadir}/geth/chaindata ]; then
-          ${lib.getExe icfg.package} --datadir ${icfg.datadir} init ${toString icfg.customGenesis}
+        if [ ! -e ${icfg.datadir}/.genesis-initialized ] || [ ! -d ${icfg.datadir}/geth/chaindata ]; then
+          ${lib.getExe icfg.package} --datadir ${icfg.datadir} init "${icfg.customGenesis}" \
+            || { echo "geth init with ${icfg.customGenesis} failed" >&2; exit 1; }
+          touch ${icfg.datadir}/.genesis-initialized
         fi
       '';
 

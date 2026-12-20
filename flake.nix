@@ -210,6 +210,8 @@
         formatting = (treefmtFor pkgs).config.build.check self;
         # The flags each module renders per client version, at evaluation time.
         client-versions = import ./tests/client-versions.nix { inherit pkgs nixpkgs self; };
+        # A private chain's genesis reaches the box, and a failed init stops core-geth.
+        private-chain = import ./tests/private-chain.nix { inherit pkgs nixpkgs self; };
       });
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShell {
