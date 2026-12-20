@@ -208,6 +208,8 @@
       formatter = forAllSystems (pkgs: (treefmtFor pkgs).config.build.wrapper);
       checks = forAllSystems (pkgs: {
         formatting = (treefmtFor pkgs).config.build.check self;
+        # The flags each module renders per client version, at evaluation time.
+        client-versions = import ./tests/client-versions.nix { inherit pkgs nixpkgs self; };
       });
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShell {

@@ -20,18 +20,7 @@ let
 
   # Derives the miner etherbase ADDRESS from a private-key file at service start, as core-geth.nix
   # does (same script), so --miner.etherbase always matches the sops-provisioned key.
-  deriveEtherbase = pkgs.writeShellScript "derive-etherbase" ''
-    exec ${
-      pkgs.python3.withPackages (
-        ps: with ps; [
-          eth-keys
-          eth-hash
-          pycryptodome
-          pydantic
-        ]
-      )
-    }/bin/python3 ${./derive-etherbase.py} "$@"
-  '';
+  deriveEtherbase = import ./derive-etherbase.nix { inherit pkgs; };
 
   instanceOpts =
     { name, ... }:
@@ -54,9 +43,9 @@ let
           default = null;
           description = ''
             Genesis file for a PRIVATE chain, passed as --chain <path> INSTEAD of `network`. Retc
-            reads the Ethereum Classic genesis format (chain id, network id and forks, `waspBlock`
-            included) and writes the genesis on the first start, so there is no init step or
-            networkId option. null → the public network selected by `network`.
+            reads the Ethereum Classic genesis format (chain id, network id and fork blocks) and
+            writes the genesis on the first start, so there is no init step or networkId option.
+            null → the public network selected by `network`.
           '';
         };
         discovery = lib.mkOption {

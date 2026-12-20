@@ -247,7 +247,6 @@ in
     syncmode = "full";
     cache = 1024;
     logFormat = "json";
-    metrics.expensive = false; # getc 1.17.4 removed --metrics.expensive
     # port/metrics.port stay distinct from the miner's (not netns-driven — both run isolated in
     # their own netns — but modules/clients/core-geth.nix asserts p2p/metrics ports are unique
     # ACROSS its instances on one host, since it has no notion of netns; miner+getc share that

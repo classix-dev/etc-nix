@@ -30,6 +30,9 @@
   # Ansible role's opt-in `<include>` when nethermind_json_logs_enabled.
   enableJsonErrorLog ? false,
 }:
+let
+  capabilities = import ./lib/capabilities.nix { inherit lib; };
+in
 stdenv.mkDerivation {
   pname = "nethermind-etc";
   inherit version;
@@ -89,6 +92,10 @@ stdenv.mkDerivation {
       }
     runHook postInstall
   '';
+
+  # The bundle's version is the plugin's (2.3.0.2); its first three numbers are the Nethermind
+  # release it runs on.
+  passthru.etc = capabilities.nethermind version;
 
   meta = {
     description = "Nethermind Ethereum Classic client (self-contained build)";

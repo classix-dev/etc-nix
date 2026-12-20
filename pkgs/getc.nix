@@ -12,6 +12,10 @@
 #   pkgs.callPackage ./pkgs/getc.nix {
 #     version = "my-branch"; rev = "abc1234"; srcHash = "..."; vendorHash = "...";
 #   }
+# The module picks flags that changed between getc releases from `version` (passthru.etc,
+# pkgs/lib/capabilities.nix). A version that is not a release number, like "my-branch" above,
+# carries none, so the module falls back to the pre-1.17.4 flags: give a branch build the
+# release it is based on (version/version.go), e.g. "1.17.11-my-branch".
 #
 # Bumping: change version/rev and refresh the two hashes:
 #   1. srcHash    → `nix run nixpkgs#nix-prefetch-github -- go-ethereum-classic go-ethereum-classic --rev <rev>`
@@ -29,12 +33,23 @@
   srcHash ? null,
   vendorHash,
   srcOverride ? null,
+  # Vendor through the module cache instead of vendor/. Trees on go-ethereum from 2026-10-15 on
+  # (d5e796d22) link pk910/hashtree-bindings, whose prebuilt libhashtree.a `go mod vendor` drops,
+  # so they fail at link time with "cannot find -lhashtree" without it. It changes vendorHash.
+  # null → on when srcOverride's go.mod links it, off otherwise: a fetched tree is not read at
+  # evaluation, so pass true for one.
+  proxyVendor ? null,
 }:
 assert lib.assertMsg (srcOverride != null || srcHash != null)
   "getc: pass srcHash to fetch a commit of go-ethereum-classic/go-ethereum-classic, or srcOverride to build a fork or local tree.";
+let
+  capabilities = import ./lib/capabilities.nix { inherit lib; };
+in
 buildGoModule {
   pname = "getc";
   inherit version vendorHash;
+  proxyVendor =
+    if proxyVendor != null then proxyVendor else capabilities.goNeedsProxyVendor srcOverride;
 
   src =
     if srcOverride != null then
@@ -61,6 +76,8 @@ buildGoModule {
 
   # The tree's consensus suites are long and require network access; the binary doesn't need them.
   doCheck = false;
+
+  passthru.etc = capabilities.getc version;
 
   meta = {
     description = "go-ethereum-classic (getc) — geth fork for ETC, build from source";
