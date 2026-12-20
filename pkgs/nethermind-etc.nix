@@ -37,13 +37,19 @@
   # --- plugin (always compiled) ---
   pluginOwner ? "nethermindEtc",
   pluginRepo ? "nethermind-etc-plugin",
-  pluginRev,
+  pluginRev ? null,
   version,
-  pluginHash,
+  pluginHash ? null,
+  # A plugin tree that is not fetched from GitHub by rev: a flake input with `flake = false`, a
+  # local checkout. Replaces the fetch below; pluginRev and pluginHash are then unused. Named as in
+  # the other builders.
+  srcOverride ? null,
   nugetDeps ? ./nethermind-etc-deps.json,
 
   # --- base client (fetch-release; override repo/tag/hash for the patched fork) ---
   baseRepo ? "NethermindEth/nethermind",
+  # The Nethermind release under the plugin. Besides naming the zip, it decides what the build and
+  # the module do for that release (pkgs/lib/capabilities.nix), so keep it in step with baseUrl.
   baseVersion ? "1.38.1",
   baseCommit ? "9c365772",
   baseArch ? "linux-x64",
@@ -51,17 +57,30 @@
   baseUrl ? "https://github.com/${baseRepo}/releases/download/${baseTag}/nethermind-${baseVersion}-${baseCommit}-${baseArch}.zip",
   baseHash ? "sha256-4/+VA32IImq0lJ3rqkFxGzuy7TDIQNuC9YJMvYHZtHM=",
 
+  # The .NET SDK the plugin builds with: the one its global.json asks for (plugin 2.3.0 and later
+  # target .NET 11). Not named dotnet-sdk: callPackage would fill that with nixpkgs' default SDK.
+  dotnetSdk ? dotnet-sdk_10,
+
   # Wire the shipped NLog-json.config (JSON-per-line error log → events.jsonl) into
   # NLog.config so etc.sentryReporter (file_jsonl) has a source (mirrors -bin).
   enableJsonErrorLog ? false,
 }:
+assert lib.assertMsg (srcOverride != null || (pluginRev != null && pluginHash != null))
+  "nethermind-etc: pass pluginRev and pluginHash to fetch the plugin, or srcOverride to build a fork or local tree.";
 let
-  pluginSrc = fetchFromGitHub {
-    owner = pluginOwner;
-    repo = pluginRepo;
-    rev = pluginRev;
-    hash = pluginHash;
-  };
+  capabilities = import ./lib/capabilities.nix { inherit lib; };
+  release = capabilities.nethermind baseVersion;
+
+  pluginSrc =
+    if srcOverride != null then
+      srcOverride
+    else
+      fetchFromGitHub {
+        owner = pluginOwner;
+        repo = pluginRepo;
+        rev = pluginRev;
+        hash = pluginHash;
+      };
 
   # The plugin is a single library project → Nethermind.EthereumClassic.dll. buildDotnetModule
   # handles restore/build/publish + the NuGet dep FOD; it is not an executable, so no wrapper.
@@ -71,8 +90,8 @@ let
     src = pluginSrc;
     projectFile = "src/Nethermind.EthereumClassic/Nethermind.EthereumClassic.csproj";
     inherit nugetDeps;
-    dotnet-sdk = dotnet-sdk_10;
-    dotnet-runtime = dotnet-sdk_10;
+    dotnet-sdk = dotnetSdk;
+    dotnet-runtime = dotnetSdk;
     executables = [ ];
   };
 
@@ -113,7 +132,16 @@ stdenv.mkDerivation {
     cp ${plugin}/lib/nethermind-etc-plugin/Nethermind.EthereumClassic.dll nethermind/plugins/
     mkdir -p nethermind/chainspecs
     cp ${pluginSrc}/chainspecs/*.json nethermind/chainspecs/
-    cp ${pluginSrc}/configs/*.cfg nethermind/configs/
+    ${
+      # Nethermind 2.3.0 has no configs/ of its own, and the plugin ships .json there since.
+      if release.usesConfigsDir or false then
+        ''
+          mkdir -p nethermind/configs
+          cp ${pluginSrc}/configs/*.json nethermind/configs/
+        ''
+      else
+        "cp ${pluginSrc}/configs/*.cfg nethermind/configs/"
+    }
 
     ${lib.optionalString enableJsonErrorLog ''
       substituteInPlace nethermind/NLog.config \

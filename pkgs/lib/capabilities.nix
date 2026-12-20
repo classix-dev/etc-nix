@@ -4,6 +4,16 @@
 # derivation's output here would be import-from-derivation.
 { lib }:
 rec {
+  # The release a version string names, as "x.y.z": "2.3.0", "v2.3.0", "1.38.1.1" and "1.17.4-etc.1"
+  # all parse; a branch name, a commit hash or a two-part "2.3" give null, an unknown version that
+  # no comparison is made on.
+  numericVersion =
+    version:
+    let
+      m = builtins.match "v?([0-9]+)\\.([0-9]+)\\.([0-9]+)([.-].*)?" version;
+    in
+    if m == null then null else lib.concatStringsSep "." (lib.take 3 m);
+
   # A file of a source tree, or null. Takes a path, a flake input or other attrset with outPath that
   # is not a derivation, or a string whose context holds only store paths (`"${inputs.x}"`,
   # `inputs.x.outPath`); anything that would need a build to read is skipped.
@@ -37,4 +47,16 @@ rec {
       goMod = readSourceFile src "go.mod";
     in
     goMod != null && lib.hasInfix "pk910/hashtree-bindings" goMod;
+
+  # Nethermind with the ETC plugin, by the Nethermind release it runs on. Unknown → { }.
+  #   usesConfigsDir  Nethermind 2.3.0 embeds its own configs and reads the plugin's (classic,
+  #                   mordor), shipped as .json since, only through --configs-dir.
+  nethermind =
+    baseVersion:
+    let
+      v = numericVersion baseVersion;
+    in
+    lib.optionalAttrs (v != null) {
+      usesConfigsDir = lib.versionAtLeast v "2.3.0";
+    };
 }
