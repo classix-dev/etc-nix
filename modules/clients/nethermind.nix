@@ -140,6 +140,16 @@ let
           default = [ ];
           description = "--Discovery.Bootnodes: enode URLs to bootstrap discovery.";
         };
+        externalIp = lib.mkOption {
+          type = lib.types.nullOr (lib.types.strMatching "[0-9a-fA-F.:]+");
+          default = null;
+          example = "203.0.113.10";
+          description = ''
+            Public IP address the node announces in its enode (--Network.ExternalIp), as the
+            core-geth and Retc modules' externalIp. null → Nethermind's own detection. Leave
+            --Network.ExternalIp out of extraArgs when it is set.
+          '';
+        };
 
         maxPeers = lib.mkOption {
           type = lib.types.ints.positive;
@@ -394,7 +404,8 @@ let
         + lib.optionalString icfg.onlyStaticPeers " --Network.OnlyStaticPeers true"
         + lib.optionalString (
           icfg.bootnodes != [ ]
-        ) " --Discovery.Bootnodes \"${lib.concatStringsSep "," icfg.bootnodes}\"";
+        ) " --Discovery.Bootnodes \"${lib.concatStringsSep "," icfg.bootnodes}\""
+        + lib.optionalString (icfg.externalIp != null) " --Network.ExternalIp ${icfg.externalIp}";
     in
     pkgs.writeShellScript "nethermind-${name}-start" ''
       ${coinbaseSetup}exec ${lib.getExe icfg.package} \

@@ -207,6 +207,8 @@
 
       formatter = forAllSystems (pkgs: (treefmtFor pkgs).config.build.wrapper);
       checks = forAllSystems (pkgs: {
+        # externalIp renders each client's announce-address flag, and nothing when unset.
+        external-ip = import ./tests/external-ip.nix { inherit pkgs nixpkgs self; };
         formatting = (treefmtFor pkgs).config.build.check self;
         # The flags each module renders per client version, at evaluation time.
         client-versions = import ./tests/client-versions.nix { inherit pkgs nixpkgs self; };
