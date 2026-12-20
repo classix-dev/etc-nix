@@ -5,15 +5,33 @@
 #
 # `package` has no default: Retc has no releases yet and its build needs a pinned rustPlatform, so the
 # consumer builds it with pkgs/retc.nix (see that file) and passes it here.
+#
+# A private chain (a devnet) takes `customGenesis`, `bootnodes` and `mining`, named as in core-geth.nix.
 {
   config,
   lib,
+  pkgs,
   ...
 }:
 let
   cfg = config.etc.retc;
   inherit (cfg) instances;
   instanceList = lib.attrValues instances;
+
+  # Derives the miner etherbase ADDRESS from a private-key file at service start, as core-geth.nix
+  # does (same script), so --miner.etherbase always matches the sops-provisioned key.
+  deriveEtherbase = pkgs.writeShellScript "derive-etherbase" ''
+    exec ${
+      pkgs.python3.withPackages (
+        ps: with ps; [
+          eth-keys
+          eth-hash
+          pycryptodome
+          pydantic
+        ]
+      )
+    }/bin/python3 ${./derive-etherbase.py} "$@"
+  '';
 
   instanceOpts =
     { name, ... }:
@@ -29,7 +47,34 @@ let
             "mordor"
           ];
           default = "classic";
-          description = "ETC network (--chain).";
+          description = "ETC network (--chain). Ignored when customGenesis is set.";
+        };
+        customGenesis = lib.mkOption {
+          type = lib.types.nullOr lib.types.path;
+          default = null;
+          description = ''
+            Genesis file for a PRIVATE chain, passed as --chain <path> INSTEAD of `network`. Retc
+            reads the Ethereum Classic genesis format (chain id, network id and forks, `waspBlock`
+            included) and writes the genesis on the first start, so there is no init step or
+            networkId option. null → the public network selected by `network`.
+          '';
+        };
+        discovery = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "discv4 and DNS discovery. false → --disable-discovery (no peer discovery at all).";
+        };
+        bootnodes = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ ];
+          example = [ "enode://<id>@203.0.113.10:30303" ];
+          description = "enode URLs to bootstrap peering (--bootnodes).";
+        };
+        netrestrict = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = null;
+          example = "10.0.0.0/8";
+          description = "Restrict peering to a CIDR (--netrestrict).";
         };
         pruning = lib.mkOption {
           type = lib.types.enum [
@@ -139,6 +184,34 @@ let
             description = "RPC namespaces served over WS.";
           };
         };
+        mining = {
+          enable = lib.mkEnableOption "PoW mining (--mine)";
+          etherbaseKeyFile = lib.mkOption {
+            type = lib.types.nullOr lib.types.path;
+            default = null;
+            description = ''
+              File with the coinbase private key (hex, sops-provisioned). The etherbase ADDRESS
+              is derived from it at service start, as in core-geth.nix. Required when mining:
+              Retc refuses --mine without --miner.etherbase. Readable by the service user.
+            '';
+          };
+          extraData = lib.mkOption {
+            type = lib.types.nullOr lib.types.str;
+            default = null;
+            description = ''
+              --miner.extradata: block tag identifying the sealing client. Max 32 bytes; Retc
+              warns and leaves it empty when longer. null → omit (client default tag).
+            '';
+          };
+          threads = lib.mkOption {
+            type = lib.types.nullOr lib.types.ints.positive;
+            default = null;
+            description = ''
+              --miner.threads: CPU miner threads. null → omit, which in Retc means no CPU miner
+              (work is only served to external miners over eth_getWork).
+            '';
+          };
+        };
         extraArgs = lib.mkOption {
           type = lib.types.listOf lib.types.str;
           default = [ ];
@@ -151,7 +224,7 @@ let
     icfg:
     [
       "--chain"
-      icfg.network
+      (if icfg.customGenesis != null then "${icfg.customGenesis}" else icfg.network)
       "--datadir"
       icfg.datadir
       "--port"
@@ -160,8 +233,9 @@ let
       (toString icfg.port)
       "--max-peers"
       (toString icfg.maxPeers)
-      # discv5 would need its own UDP port (9200); discv4 + DNS discovery is enough.
-      "--disable-discv5-discovery"
+      # discv5 would need its own UDP port (9200); discv4 + DNS discovery is enough. Reth refuses this
+      # flag next to --disable-discovery, which already turns discv5 off.
+      (if icfg.discovery then "--disable-discv5-discovery" else "--disable-discovery")
       # The default IPC path is /tmp/retc.ipc, which PrivateTmp hides.
       "--ipcdisable"
       # Etchash datasets stay on the data mount (outside the default ~/.etchash).
@@ -196,10 +270,48 @@ let
       (toString icfg.ws.port)
       "--ws.api"
       (lib.concatStringsSep "," icfg.ws.api)
-    ];
+    ]
+    ++ lib.optionals (icfg.bootnodes != [ ]) [
+      "--bootnodes"
+      (lib.concatStringsSep "," icfg.bootnodes)
+    ]
+    ++ lib.optionals (icfg.netrestrict != null) [
+      "--netrestrict"
+      icfg.netrestrict
+    ]
+    ++ lib.optionals icfg.mining.enable (
+      [ "--mine" ]
+      ++ lib.optionals (icfg.mining.threads != null) [
+        "--miner.threads"
+        (toString icfg.mining.threads)
+      ]
+      ++ lib.optionals (icfg.mining.extraData != null) [
+        "--miner.extradata"
+        icfg.mining.extraData
+      ]
+    );
+
+  command =
+    icfg: "${lib.getExe icfg.package} node ${lib.escapeShellArgs (extraFlags icfg ++ icfg.extraArgs)}";
+
+  # A mining instance starts through a wrapper that derives the etherbase from the key first; any
+  # other instance keeps its plain ExecStart.
+  execStart =
+    name: icfg:
+    if icfg.mining.enable then
+      toString (
+        pkgs.writeShellScript "retc-${name}-start" ''
+          MINER_ETHERBASE="$(${deriveEtherbase} ${toString icfg.mining.etherbaseKeyFile})"
+          exec ${command icfg} --miner.etherbase "$MINER_ETHERBASE"
+        ''
+      )
+    else
+      command icfg;
 
   mkService = name: icfg: {
-    description = "retc [${name}] (${icfg.network}) — ETC live node";
+    description = "retc [${name}] (${
+      if icfg.customGenesis != null then "custom genesis" else icfg.network
+    }) — ETC live node";
     wantedBy = [ "multi-user.target" ];
     after = [ "network-online.target" ];
     wants = [ "network-online.target" ];
@@ -209,9 +321,7 @@ let
     serviceConfig = {
       User = icfg.user;
       Group = icfg.group;
-      ExecStart = "${lib.getExe icfg.package} node ${
-        lib.escapeShellArgs (extraFlags icfg ++ icfg.extraArgs)
-      }";
+      ExecStart = execStart name icfg;
       Restart = "on-failure";
       RestartSec = "30s";
       TimeoutStopSec = "5min"; # graceful DB flush
@@ -257,7 +367,11 @@ in
         assertion = lib.length rpcPorts == lib.length (lib.unique rpcPorts);
         message = "etc.retc: there are instances with the same http/ws port on the same machine.";
       }
-    ];
+    ]
+    ++ lib.mapAttrsToList (name: icfg: {
+      assertion = icfg.mining.enable -> icfg.mining.etherbaseKeyFile != null;
+      message = "etc.retc.instances.${name}: mining.enable requires mining.etherbaseKeyFile (Retc refuses --mine without an etherbase).";
+    }) instances;
 
     users.users = lib.genAttrs usedUsers (user: {
       isSystemUser = true;
