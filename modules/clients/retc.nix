@@ -20,18 +20,7 @@ let
 
   # Derives the miner etherbase ADDRESS from a private-key file at service start, as core-geth.nix
   # does (same script), so --miner.etherbase always matches the sops-provisioned key.
-  deriveEtherbase = pkgs.writeShellScript "derive-etherbase" ''
-    exec ${
-      pkgs.python3.withPackages (
-        ps: with ps; [
-          eth-keys
-          eth-hash
-          pycryptodome
-          pydantic
-        ]
-      )
-    }/bin/python3 ${./derive-etherbase.py} "$@"
-  '';
+  deriveEtherbase = import ./derive-etherbase.nix { inherit pkgs; };
 
   instanceOpts =
     { name, ... }:

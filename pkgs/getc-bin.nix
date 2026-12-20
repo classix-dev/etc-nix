@@ -21,6 +21,9 @@
   url ? "https://github.com/go-ethereum-classic/go-ethereum-classic/releases/download/v${version}/geth-linux-amd64-${version}-${gitCommit}.tar.gz",
   hash,
 }:
+let
+  capabilities = import ./lib/capabilities.nix { inherit lib; };
+in
 stdenv.mkDerivation {
   pname = "getc";
   inherit version;
@@ -40,6 +43,8 @@ stdenv.mkDerivation {
     install -Dm755 geth $out/bin/geth
     runHook postInstall
   '';
+
+  passthru.etc = capabilities.getc version;
 
   meta = {
     description = "go-ethereum-classic (getc) — geth fork for ETC";

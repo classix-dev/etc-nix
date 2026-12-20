@@ -6,9 +6,14 @@
 # mordor node at once (different ports), or a release node next to a canary build.
 #
 # Nethermind is configured entirely by CLI flags (no config file): --config <network>
-# selects the built-in ETC network (classic/mordor), the rest are --Section.Key flags
-# mirroring the Ansible ExecStart. The ethstats key is NOT baked into the store — it is
-# read from its sops file at runtime by the start wrapper.
+# selects the ETC network's config (classic/mordor, shipped by the plugin; Nethermind 2.3.0
+# and later read it through --configs-dir), the rest are --Section.Key flags mirroring the
+# Ansible ExecStart. The ethstats key is NOT baked into the store — it is read from its sops
+# file at runtime by the start wrapper.
+#
+# Defaults that depend on the client version (the coinbase flag, --configs-dir) come from the
+# package's passthru.etc (pkgs/lib/capabilities.nix); a package without it gets what the
+# module always did.
 {
   config,
   lib,
@@ -17,6 +22,8 @@
 }:
 let
   cfg = config.etc.nethermind;
+
+  deriveEtherbase = import ./derive-etherbase.nix { inherit pkgs; };
 
   # Packages the sops coinbase private key into a Nethermind keystore file (see
   # mining.coinbaseKeyFile) at every service start — Nethermind needs the account
@@ -36,7 +43,10 @@ let
   '';
 
   instanceOpts =
-    { name, ... }:
+    { name, config, ... }:
+    let
+      caps = config.package.passthru.etc or { };
+    in
     {
       options = {
         package = lib.mkOption {
@@ -68,9 +78,22 @@ let
           type = lib.types.str;
           default = "classic";
           description = ''
-            --config value: built-in network (classic/mordor). Kept even for a private
-            chain (it selects the base .cfg wiring the Etchash engine/plugin); customChainspec
-            then overrides its chainspec via --Init.ChainSpecPath.
+            --config value: the network's config (classic/mordor). Before Nethermind 2.3.0,
+            keep it even for a private chain (it selects the base config wiring the Etchash
+            engine/plugin) and let customChainspec override its chainspec via
+            --Init.ChainSpecPath. From 2.3.0 a private chain takes "none" with customChainspec,
+            as the plugin's README says.
+          '';
+        };
+
+        configsDir = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = if caps.usesConfigsDir or false then "${config.package}/nethermind/configs" else null;
+          defaultText = lib.literalExpression ''"''${package}/nethermind/configs" from Nethermind 2.3.0 on, null before'';
+          description = ''
+            --configs-dir. Nethermind 2.3.0 embeds its own configs and finds the plugin's
+            (classic, mordor) only in this directory. null → omit, for releases that read
+            configs/ next to the binary.
           '';
         };
 
@@ -239,13 +262,25 @@ let
             default = null;
             description = ''
               File with the coinbase private key (hex, sops-provisioned) — same
-              convention as the coreGeth/besu mining options. Unlike those clients,
-              Nethermind's remote sealer needs the account actually unlocked, not just
-              its address (see derive-nethermind-keystore.py): at every service start
-              the key is repackaged into a keystore file under dataDir/keystore and
-              unlocked with a throwaway password generated the same run, and
-              KeyStore.BlockAuthorAccount is set to its address — single source of
-              truth, nothing besides this raw key needs provisioning.
+              convention as the coreGeth/besu mining options. The address is derived from
+              it at every service start and handed over as `coinbaseFlag` says.
+            '';
+          };
+          coinbaseFlag = lib.mkOption {
+            type = lib.types.enum [
+              "EtcMining.Coinbase"
+              "KeyStore.BlockAuthorAccount"
+            ];
+            default = caps.coinbaseFlag or "KeyStore.BlockAuthorAccount";
+            defaultText = lib.literalExpression ''"EtcMining.Coinbase" from Nethermind 2.2.0 on, "KeyStore.BlockAuthorAccount" before'';
+            description = ''
+              How the plugin takes the coinbase, like coreGeth's etherbaseFlag. Plugin 2.2.0.0
+              and later read the address from EtcMining.Coinbase and refuse
+              KeyStore.BlockAuthorAccount. Earlier plugins need KeyStore.BlockAuthorAccount
+              with the account actually unlocked, not just its address (see
+              derive-nethermind-keystore.py): at every service start the key is repackaged into
+              a keystore file under dataDir/keystore and unlocked with a throwaway password
+              generated the same run.
             '';
           };
           mode = lib.mkOption {
@@ -292,15 +327,25 @@ let
     name: icfg:
     let
       # Empty for non-mining instances → their start command stays byte-identical (no
-      # rebuild). Packages the sops coinbase key into a keystore Nethermind can actually
-      # unlock (see mining.coinbaseKeyFile) and captures the derived address. The
-      # password lives under $RUNTIME_DIRECTORY (systemd, from serviceConfig
-      # .RuntimeDirectory below) so it never touches the persistent datadir.
-      coinbaseSetup = lib.optionalString (icfg.mining.enable && icfg.mining.coinbaseKeyFile != null) ''
-        set -e
-        mkdir -p ${icfg.dataDir}/keystore
-        COINBASE_ADDRESS="$(${deriveNethermindKeystore} ${toString icfg.mining.coinbaseKeyFile} ${icfg.dataDir}/keystore "$RUNTIME_DIRECTORY/coinbase.pass")"
-      '';
+      # rebuild). Captures the coinbase address derived from the sops key. With
+      # KeyStore.BlockAuthorAccount it also packages the key into a keystore Nethermind can
+      # actually unlock (see mining.coinbaseFlag); the password lives under
+      # $RUNTIME_DIRECTORY (systemd, from serviceConfig.RuntimeDirectory below) so it never
+      # touches the persistent datadir. With EtcMining.Coinbase the address is all it needs.
+      keystoreCoinbase = icfg.mining.coinbaseFlag == "KeyStore.BlockAuthorAccount";
+      coinbaseSetup = lib.optionalString (icfg.mining.enable && icfg.mining.coinbaseKeyFile != null) (
+        if keystoreCoinbase then
+          ''
+            set -e
+            mkdir -p ${icfg.dataDir}/keystore
+            COINBASE_ADDRESS="$(${deriveNethermindKeystore} ${toString icfg.mining.coinbaseKeyFile} ${icfg.dataDir}/keystore "$RUNTIME_DIRECTORY/coinbase.pass")"
+          ''
+        else
+          ''
+            set -e
+            COINBASE_ADDRESS="$(${deriveEtherbase} ${toString icfg.mining.coinbaseKeyFile})"
+          ''
+      );
 
       # Appended RAW (not escaped) at the very end of the command, like coreGeth's
       # miningFlags — empty and flush against extraArgs when disabled, so non-mining
@@ -309,13 +354,22 @@ let
         " --Mining.Enabled true"
         + " --EtcMining.Mode ${icfg.mining.mode}"
         + " --EtcMining.WorkRefreshSeconds ${toString icfg.mining.workRefreshSeconds}"
-        + " --KeyStore.BlockAuthorAccount \"$COINBASE_ADDRESS\""
-        + " --KeyStore.UnlockAccounts \"$COINBASE_ADDRESS\""
-        + " --KeyStore.PasswordFiles \"$RUNTIME_DIRECTORY/coinbase.pass\""
+        + (
+          if keystoreCoinbase then
+            " --KeyStore.BlockAuthorAccount \"$COINBASE_ADDRESS\""
+            + " --KeyStore.UnlockAccounts \"$COINBASE_ADDRESS\""
+            + " --KeyStore.PasswordFiles \"$RUNTIME_DIRECTORY/coinbase.pass\""
+          else
+            " --EtcMining.Coinbase \"$COINBASE_ADDRESS\""
+        )
         + lib.optionalString (
           icfg.mining.extraData != null
         ) " --Blocks.ExtraData \"${icfg.mining.extraData}\""
       );
+
+      # Flags a client release needs, appended RAW like miningFlags: empty for a release that
+      # needs none, so its command stays byte-identical.
+      releaseFlags = lib.optionalString (icfg.configsDir != null) " --configs-dir ${icfg.configsDir}";
 
       # Custom-chain / peering flags, appended RAW after extraArgs like miningFlags — empty
       # (and flush) for every non-devnet instance, so their command stays byte-identical.
@@ -369,7 +423,7 @@ let
                 }" \
                 --EthStats.Contact "${icfg.ethstats.contact}" \
         ''} \
-        ${lib.escapeShellArgs icfg.extraArgs}${devnetFlags}${miningFlags}
+        ${lib.escapeShellArgs icfg.extraArgs}${releaseFlags}${devnetFlags}${miningFlags}
     '';
 
   mkService = name: icfg: {

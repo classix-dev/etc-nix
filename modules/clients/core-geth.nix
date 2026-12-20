@@ -28,21 +28,15 @@ let
   # Derives the miner etherbase ADDRESS from a private-key file at service start
   # (see mining.etherbaseKeyFile). Keeps --miner.etherbase in lockstep with the
   # sops-provisioned coinbase key — single source of truth, no hardcoded address.
-  deriveEtherbase = pkgs.writeShellScript "derive-etherbase" ''
-    exec ${
-      pkgs.python3.withPackages (
-        ps: with ps; [
-          eth-keys
-          eth-hash
-          pycryptodome
-          pydantic
-        ]
-      )
-    }/bin/python3 ${./derive-etherbase.py} "$@"
-  '';
+  deriveEtherbase = import ./derive-etherbase.nix { inherit pkgs; };
 
   instanceOpts =
-    { name, ... }:
+    { name, config, ... }:
+    let
+      # Version-dependent defaults from the package (pkgs/lib/capabilities.nix); a package
+      # without them gets what the module always did.
+      caps = config.package.passthru.etc or { };
+    in
     {
       options = {
         package = lib.mkOption {
@@ -176,10 +170,11 @@ let
           };
           expensive = lib.mkOption {
             type = lib.types.bool;
-            default = true;
+            default = caps.metricsExpensive or true;
+            defaultText = lib.literalExpression "false for getc 1.17.4 and later, true otherwise";
             description = ''
               Emit --metrics.expensive. Newer geth bases dropped this flag (getc >= 1.17.4
-              rejects it and refuses to start); set false on those instances.
+              rejects it and refuses to start); a getc package of such a version turns it off.
             '';
           };
           addr = lib.mkOption {
@@ -348,7 +343,8 @@ let
           };
           etherbaseFlag = lib.mkOption {
             type = lib.types.str;
-            default = "miner.etherbase";
+            default = caps.etherbaseFlag or "miner.etherbase";
+            defaultText = lib.literalExpression ''"miner.pending.feeRecipient" for getc 1.17.4 and later, "miner.etherbase" otherwise'';
             description = ''
               Flag name that sets the miner coinbase. core-geth uses
               miner.etherbase; getc (≥1.17.4) dropped it and takes

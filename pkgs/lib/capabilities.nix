@@ -1,5 +1,10 @@
 # What a client build needs or can do, read from its source tree or its version.
 #
+# Each package carries the result for its version in `passthru.etc` (which stays out of the store
+# path), and the NixOS modules take their version-dependent defaults from it with
+# `package.passthru.etc.<key> or <the default they always had>`. An unknown version gives { }, so
+# such a package keeps the old behaviour.
+#
 # Source trees are only read when they are already in the store (a flake input, a path): reading a
 # derivation's output here would be import-from-derivation.
 { lib }:
@@ -49,6 +54,8 @@ rec {
     goMod != null && lib.hasInfix "pk910/hashtree-bindings" goMod;
 
   # Nethermind with the ETC plugin, by the Nethermind release it runs on. Unknown → { }.
+  #   coinbaseFlag    plugin 2.2.0.0 and later (on Nethermind 2.2.0 and later) take the mining
+  #                   coinbase in EtcMining.Coinbase and refuse KeyStore.BlockAuthorAccount.
   #   usesConfigsDir  Nethermind 2.3.0 embeds its own configs and reads the plugin's (classic,
   #                   mordor), shipped as .json since, only through --configs-dir.
   nethermind =
@@ -57,6 +64,22 @@ rec {
       v = numericVersion baseVersion;
     in
     lib.optionalAttrs (v != null) {
+      coinbaseFlag =
+        if lib.versionAtLeast v "2.2.0" then "EtcMining.Coinbase" else "KeyStore.BlockAuthorAccount";
       usesConfigsDir = lib.versionAtLeast v "2.3.0";
+    };
+
+  # getc, by its version. Unknown → { }.
+  #   etherbaseFlag     1.17.4 dropped --miner.etherbase; miner.pending.feeRecipient takes the coinbase.
+  #   metricsExpensive  1.17.4 dropped --metrics.expensive.
+  getc =
+    version:
+    let
+      v = numericVersion version;
+      current = lib.versionAtLeast v "1.17.4";
+    in
+    lib.optionalAttrs (v != null) {
+      etherbaseFlag = if current then "miner.pending.feeRecipient" else "miner.etherbase";
+      metricsExpensive = !current;
     };
 }

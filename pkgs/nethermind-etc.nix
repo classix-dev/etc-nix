@@ -166,7 +166,10 @@ stdenv.mkDerivation {
     runHook postInstall
   '';
 
-  passthru = { inherit plugin base; };
+  passthru = {
+    inherit plugin base;
+    etc = release;
+  };
 
   meta = {
     description = "Nethermind Ethereum Classic client (plugin built from source + fetched base release)";

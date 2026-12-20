@@ -12,6 +12,10 @@
 #   pkgs.callPackage ./pkgs/getc.nix {
 #     version = "my-branch"; rev = "abc1234"; srcHash = "..."; vendorHash = "...";
 #   }
+# The module picks flags that changed between getc releases from `version` (passthru.etc,
+# pkgs/lib/capabilities.nix). A version that is not a release number, like "my-branch" above,
+# carries none, so the module falls back to the pre-1.17.4 flags: give a branch build the
+# release it is based on (version/version.go), e.g. "1.17.11-my-branch".
 #
 # Bumping: change version/rev and refresh the two hashes:
 #   1. srcHash    → `nix run nixpkgs#nix-prefetch-github -- go-ethereum-classic go-ethereum-classic --rev <rev>`
@@ -72,6 +76,8 @@ buildGoModule {
 
   # The tree's consensus suites are long and require network access; the binary doesn't need them.
   doCheck = false;
+
+  passthru.etc = capabilities.getc version;
 
   meta = {
     description = "go-ethereum-classic (getc) — geth fork for ETC, build from source";
