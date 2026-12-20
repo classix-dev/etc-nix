@@ -305,6 +305,11 @@ let
               instead of silently truncating it. null → omit (client default).
             '';
           };
+          threads = lib.mkOption {
+            type = lib.types.nullOr lib.types.ints.positive;
+            default = null;
+            description = "--EtcMining.Threads: CPU threads in Local and Manual modes; null → omit (the plugin uses one per core minus one).";
+          };
           workRefreshSeconds = lib.mkOption {
             type = lib.types.ints.positive;
             default = 4;
@@ -362,6 +367,9 @@ let
           else
             " --EtcMining.Coinbase \"$COINBASE_ADDRESS\""
         )
+        + lib.optionalString (
+          icfg.mining.threads != null
+        ) " --EtcMining.Threads ${toString icfg.mining.threads}"
         + lib.optionalString (
           icfg.mining.extraData != null
         ) " --Blocks.ExtraData \"${icfg.mining.extraData}\""

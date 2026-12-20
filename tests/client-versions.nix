@@ -113,6 +113,7 @@ let
     configsDir = null;
   };
   nmSrc230 = nethermind (nethermindSrc "2.3.0") { };
+  nm230threads = nethermind (nethermindBin "2.3.0.2") { mining.threads = 1; };
   nmSrc1381 = nethermind (nethermindSrc "1.38.1") { };
   getc1174 = geth (getcBin "1.17.4-etc.1");
   getc1170 = geth (getcBin "1.17.0");
@@ -136,6 +137,8 @@ let
     nethermind-src-2_3-configs-dir = has "--configs-dir" nmSrc230;
     nethermind-src-1_38-keystore = has "--KeyStore.BlockAuthorAccount" nmSrc1381;
     nethermind-src-1_38-no-configs-dir = !(has "--configs-dir" nmSrc1381);
+    nethermind-threads = has "--EtcMining.Threads 1" nm230threads;
+    nethermind-no-threads-by-default = !(has "--EtcMining.Threads" nm230);
     # An explicit setting beats the package's default.
     nethermind-override-keystore = has "--KeyStore.BlockAuthorAccount" nm230keystore;
     nethermind-override-no-configs-dir = !(has "--configs-dir" nm230keystore);
