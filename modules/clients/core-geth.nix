@@ -377,6 +377,20 @@ let
             default = null;
             description = "--miner.gaslimit; null → omit.";
           };
+          dagDir = lib.mkOption {
+            type = lib.types.nullOr lib.types.str;
+            default = if caps.ethashDagDir or true then "${config.datadir}/etchash" else null;
+            defaultText = lib.literalExpression ''"''${datadir}/etchash", or null for a getc before 1.17.4'';
+            description = ''
+              --ethash.dagdir, where a mining node keeps its Etchash datasets (one per epoch,
+              about 1 GiB at first, two kept on disk by default), as the Retc module does. They
+              grow the datadir, and its backups. It must be writable by the service, so it sits
+              in the datadir: geth's default, $HOME/.ethash, is outside the unit's ReadWritePaths,
+              and when geth cannot map the dataset to a file it builds it on the heap, holds it in
+              RAM next to the next epoch's, and regenerates both on every start. null → omit the
+              flag (getc before 1.17.4 rejects it).
+            '';
+          };
           threads = lib.mkOption {
             type = lib.types.nullOr lib.types.ints.positive;
             default = null;
@@ -470,6 +484,7 @@ let
       + lib.optionalString (
         icfg.mining.gaslimit != null
       ) " --miner.gaslimit ${toString icfg.mining.gaslimit}"
+      + lib.optionalString (icfg.mining.dagDir != null) " --ethash.dagdir ${icfg.mining.dagDir}"
       + lib.optionalString (
         icfg.mining.threads != null
       ) " --miner.threads ${toString icfg.mining.threads}"
@@ -578,7 +593,12 @@ let
       ProtectSystem = "strict";
       ProtectHome = true;
       PrivateTmp = true;
-      ReadWritePaths = [ icfg.datadir ];
+      # A mining node also writes its Etchash datasets (mining.dagDir), which may sit outside
+      # the datadir.
+      ReadWritePaths = [
+        icfg.datadir
+      ]
+      ++ lib.optional (icfg.mining.enable && icfg.mining.dagDir != null) icfg.mining.dagDir;
       ProtectKernelTunables = true;
       ProtectControlGroups = true;
       RestrictSUIDSGID = true;
@@ -657,9 +677,15 @@ in
     users.groups = lib.mkIf usesGethGroup { geth = { }; };
 
     # systemd-tmpfiles creates each datadir (and its parents) with the correct ownership.
-    systemd.tmpfiles.rules = lib.mapAttrsToList (
-      _name: icfg: "d ${icfg.datadir} 0750 ${icfg.user} ${icfg.group} - -"
-    ) instances;
+    systemd.tmpfiles.rules = lib.concatLists (
+      lib.mapAttrsToList (
+        _name: icfg:
+        [ "d ${icfg.datadir} 0750 ${icfg.user} ${icfg.group} - -" ]
+        ++ lib.optional (
+          icfg.mining.enable && icfg.mining.dagDir != null
+        ) "d ${icfg.mining.dagDir} 0750 ${icfg.user} ${icfg.group} - -"
+      ) instances
+    );
 
     networking.firewall.allowedTCPPorts = lib.concatMap (
       i: lib.optional i.openFirewall i.port

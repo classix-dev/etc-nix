@@ -72,6 +72,8 @@ rec {
   # getc, by its version. Unknown → { }.
   #   etherbaseFlag     1.17.4 dropped --miner.etherbase; miner.pending.feeRecipient takes the coinbase.
   #   metricsExpensive  1.17.4 dropped --metrics.expensive.
+  #   ethashDagDir      1.17.4 registers --ethash.dagdir (earlier releases define it but reject it;
+  #                     their --mine does not mine either).
   getc =
     version:
     let
@@ -81,5 +83,6 @@ rec {
     lib.optionalAttrs (v != null) {
       etherbaseFlag = if current then "miner.pending.feeRecipient" else "miner.etherbase";
       metricsExpensive = !current;
+      ethashDagDir = current;
     };
 }
