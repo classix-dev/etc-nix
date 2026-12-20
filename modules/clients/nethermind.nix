@@ -382,9 +382,9 @@ let
       # Custom-chain / peering flags, appended RAW after extraArgs like miningFlags — empty
       # (and flush) for every non-devnet instance, so their command stays byte-identical.
       devnetFlags =
-        lib.optionalString (
-          icfg.customChainspec != null
-        ) " --Init.ChainSpecPath ${toString icfg.customChainspec}"
+        # Interpolated, so the file is copied to the store and lands in the system's closure
+        # (toString of a path inside a flake points into the flake's source, not on the box).
+        lib.optionalString (icfg.customChainspec != null) " --Init.ChainSpecPath ${icfg.customChainspec}"
         + lib.optionalString (icfg.genesisHash != null) " --Init.GenesisHash ${icfg.genesisHash}"
         + lib.optionalString (!icfg.discovery) " --Init.DiscoveryEnabled false"
         + lib.optionalString (icfg.discoveryDns != null) " --Network.DiscoveryDns \"${icfg.discoveryDns}\""

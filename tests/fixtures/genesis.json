@@ -1,0 +1,16 @@
+{
+  "config": {
+    "chainId": 1337001,
+    "networkId": 1337001,
+    "homesteadBlock": 0,
+    "ecip1017EraRounds": 5000000
+  },
+  "nonce": "0x0",
+  "timestamp": "0x0",
+  "extraData": "0x",
+  "gasLimit": "0x7a1200",
+  "difficulty": "0x20000",
+  "mixhash": "0x0000000000000000000000000000000000000000000000000000000000000000",
+  "coinbase": "0x0000000000000000000000000000000000000000",
+  "alloc": {}
+}
