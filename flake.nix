@@ -210,6 +210,8 @@
         # externalIp renders each client's announce-address flag, and nothing when unset.
         external-ip = import ./tests/external-ip.nix { inherit pkgs nixpkgs self; };
         formatting = (treefmtFor pkgs).config.build.check self;
+        # A mining core-geth keeps its Etchash datasets where the service may write them.
+        ethash-dagdir = import ./tests/ethash-dagdir.nix { inherit pkgs nixpkgs self; };
         # The flags each module renders per client version, at evaluation time.
         client-versions = import ./tests/client-versions.nix { inherit pkgs nixpkgs self; };
         # A private chain's genesis reaches the box, and a failed init stops core-geth.
