@@ -65,6 +65,17 @@ let
           example = "10.0.0.0/8";
           description = "Restrict peering to a CIDR (--netrestrict).";
         };
+        externalIp = lib.mkOption {
+          type = lib.types.nullOr (lib.types.strMatching "[0-9a-fA-F.:]+");
+          default = null;
+          example = "203.0.113.10";
+          description = ''
+            Public IP address (IPv4 or IPv6) the node announces in its enode (--nat extip:<ip>).
+            null → the client's own NAT detection, which on a cloud box with the public address on
+            its interface and no UPnP may settle on 127.0.0.1. Leave --nat out of extraArgs when
+            it is set; for another --nat mode, use extraArgs instead.
+          '';
+        };
         pruning = lib.mkOption {
           type = lib.types.enum [
             "archive"
@@ -267,6 +278,10 @@ let
     ++ lib.optionals (icfg.netrestrict != null) [
       "--netrestrict"
       icfg.netrestrict
+    ]
+    ++ lib.optionals (icfg.externalIp != null) [
+      "--nat"
+      "extip:${icfg.externalIp}"
     ]
     ++ lib.optionals icfg.mining.enable (
       [ "--mine" ]
