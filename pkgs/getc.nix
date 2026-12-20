@@ -29,12 +29,23 @@
   srcHash ? null,
   vendorHash,
   srcOverride ? null,
+  # Vendor through the module cache instead of vendor/. Trees on go-ethereum from 2026-10-15 on
+  # (d5e796d22) link pk910/hashtree-bindings, whose prebuilt libhashtree.a `go mod vendor` drops,
+  # so they fail at link time with "cannot find -lhashtree" without it. It changes vendorHash.
+  # null → on when srcOverride's go.mod links it, off otherwise: a fetched tree is not read at
+  # evaluation, so pass true for one.
+  proxyVendor ? null,
 }:
 assert lib.assertMsg (srcOverride != null || srcHash != null)
   "getc: pass srcHash to fetch a commit of go-ethereum-classic/go-ethereum-classic, or srcOverride to build a fork or local tree.";
+let
+  capabilities = import ./lib/capabilities.nix { inherit lib; };
+in
 buildGoModule {
   pname = "getc";
   inherit version vendorHash;
+  proxyVendor =
+    if proxyVendor != null then proxyVendor else capabilities.goNeedsProxyVendor srcOverride;
 
   src =
     if srcOverride != null then
