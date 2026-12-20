@@ -54,9 +54,9 @@ let
           default = null;
           description = ''
             Genesis file for a PRIVATE chain, passed as --chain <path> INSTEAD of `network`. Retc
-            reads the Ethereum Classic genesis format (chain id, network id and forks, `waspBlock`
-            included) and writes the genesis on the first start, so there is no init step or
-            networkId option. null → the public network selected by `network`.
+            reads the Ethereum Classic genesis format (chain id, network id and fork blocks) and
+            writes the genesis on the first start, so there is no init step or networkId option.
+            null → the public network selected by `network`.
           '';
         };
         discovery = lib.mkOption {
