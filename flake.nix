@@ -214,6 +214,8 @@
         ethash-dagdir = import ./tests/ethash-dagdir.nix { inherit pkgs nixpkgs self; };
         # The flags each module renders per client version, at evaluation time.
         client-versions = import ./tests/client-versions.nix { inherit pkgs nixpkgs self; };
+        # nodekeyFile: the node's p2p key from a file in Retc, Nethermind and Besu.
+        nodekey-file = import ./tests/nodekey-file.nix { inherit pkgs nixpkgs self; };
         # A private chain's genesis reaches the box, and a failed init stops core-geth.
         private-chain = import ./tests/private-chain.nix { inherit pkgs nixpkgs self; };
       });

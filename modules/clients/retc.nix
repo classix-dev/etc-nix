@@ -21,6 +21,7 @@ let
   # Derives the miner etherbase ADDRESS from a private-key file at service start, as core-geth.nix
   # does (same script), so --miner.etherbase always matches the sops-provisioned key.
   deriveEtherbase = import ./derive-etherbase.nix { inherit pkgs; };
+  normalizeNodekey = import ./normalize-nodekey.nix { inherit pkgs; };
 
   instanceOpts =
     { name, ... }:
@@ -94,6 +95,20 @@ let
           type = lib.types.str;
           default = "retc";
           description = "System group the service runs as.";
+        };
+        nodekeyFile = lib.mkOption {
+          type = lib.types.nullOr lib.types.path;
+          default = null;
+          description = ''
+            File with the 64-hex devp2p node private key (sops-provisioned) — the enode identity, as
+            the core-geth module's nodekeyFile. When set, the identity is decoupled from the datadir
+            and survives volume loss; null → the client keeps the one it generates in the datadir.
+            Read at runtime, never copied to the store. Readable by the service user.
+            It is normalized into $RUNTIME_DIRECTORY at every start (whitespace and 0x stripped,
+            64 hex characters required) and passed as --p2p-secret-key: Reth parses the file
+            verbatim, and writes a fresh key to a path that does not exist. null →
+            <datadir>/discovery-secret.
+          '';
         };
         datadir = lib.mkOption {
           type = lib.types.str;
@@ -298,16 +313,26 @@ let
   command =
     icfg: "${lib.getExe icfg.package} node ${lib.escapeShellArgs (extraFlags icfg ++ icfg.extraArgs)}";
 
-  # A mining instance starts through a wrapper that derives the etherbase from the key first; any
-  # other instance keeps its plain ExecStart.
+  # A mining instance, or one with a node key, starts through a wrapper that first derives the
+  # etherbase and normalizes the key; any other instance keeps its plain ExecStart, and a mining
+  # one without a node key renders the same wrapper as before.
   execStart =
     name: icfg:
-    if icfg.mining.enable then
-      toString (
-        pkgs.writeShellScript "retc-${name}-start" ''
-          MINER_ETHERBASE="$(${deriveEtherbase} ${toString icfg.mining.etherbaseKeyFile})"
-          exec ${command icfg} --miner.etherbase "$MINER_ETHERBASE"
+    let
+      withKey = icfg.nodekeyFile != null;
+    in
+    if icfg.mining.enable || withKey then
+      pkgs.writeShellScript "retc-${name}-start" (
+        lib.optionalString withKey ''
+          ${normalizeNodekey} ${lib.escapeShellArg (toString icfg.nodekeyFile)} "$RUNTIME_DIRECTORY/nodekey" hex || exit 1
         ''
+        + lib.optionalString icfg.mining.enable ''
+          MINER_ETHERBASE="$(${deriveEtherbase} ${toString icfg.mining.etherbaseKeyFile})"
+        ''
+        + "exec ${command icfg}"
+        + lib.optionalString icfg.mining.enable " --miner.etherbase \"$MINER_ETHERBASE\""
+        + lib.optionalString withKey " --p2p-secret-key \"$RUNTIME_DIRECTORY/nodekey\""
+        + "\n"
       )
     else
       command icfg;
@@ -339,6 +364,11 @@ let
       ProtectControlGroups = true;
       RestrictSUIDSGID = true;
       LimitNOFILE = 1048576; # MDBX + RocksDB
+    }
+    // lib.optionalAttrs (icfg.nodekeyFile != null) {
+      # /run/retc-<name>, 0700: the normalized node key never lands in the datadir.
+      RuntimeDirectory = "retc-${name}";
+      RuntimeDirectoryMode = "0700";
     };
   };
 
