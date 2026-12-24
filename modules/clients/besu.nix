@@ -45,6 +45,14 @@ let
     }:
     {
       options = {
+        nodekeyFile = lib.mkOption {
+          type = lib.types.nullOr lib.types.path;
+          default = null;
+          description = ''
+            File with the hex node private key (sops-provisioned), as in the other client modules.
+            When set it becomes nodePrivateKeyFile, as a path string, never copied to the store.
+          '';
+        };
         package = lib.mkOption {
           type = lib.types.package;
           default = pkgs.callPackage ../../pkgs/besu-legacy.nix {
@@ -250,6 +258,7 @@ let
           };
         };
       };
+      config.nodePrivateKeyFile = lib.mkIf (config.nodekeyFile != null) (toString config.nodekeyFile);
     };
 
   inherit (cfg) instances;

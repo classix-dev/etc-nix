@@ -24,6 +24,7 @@ let
   cfg = config.etc.nethermind;
 
   deriveEtherbase = import ./derive-etherbase.nix { inherit pkgs; };
+  normalizeNodekey = import ./normalize-nodekey.nix { inherit pkgs; };
 
   # Packages the sops coinbase private key into a Nethermind keystore file (see
   # mining.coinbaseKeyFile) at every service start — Nethermind needs the account
@@ -134,6 +135,20 @@ let
           type = lib.types.bool;
           default = false;
           description = "--Network.OnlyStaticPeers: dial only the staticPeers list.";
+        };
+        nodekeyFile = lib.mkOption {
+          type = lib.types.nullOr lib.types.path;
+          default = null;
+          description = ''
+            File with the 64-hex devp2p node private key (sops-provisioned) — the enode identity, as
+            the core-geth module's nodekeyFile. When set, the identity is decoupled from the datadir
+            and survives volume loss; null → the client keeps the one it generates in the datadir.
+            Read at runtime, never copied to the store. Readable by the service user.
+            Nethermind reads the key as 32 raw bytes (--KeyStore.EnodeKeyFile), so it is
+            normalized and decoded into $RUNTIME_DIRECTORY at every start (whitespace and 0x
+            stripped, 64 hex characters required) and never lands in the datadir; null →
+            <dataDir>/keystore/node.key.plain.
+          '';
         };
         bootnodes = lib.mkOption {
           type = lib.types.listOf lib.types.str;
@@ -341,6 +356,15 @@ let
   mkStartScript =
     name: icfg:
     let
+      # The node key, normalized into the raw bytes Nethermind reads (normalize-nodekey.nix).
+      # Empty without nodekeyFile, so those start scripts stay byte-identical.
+      nodekeySetup = lib.optionalString (icfg.nodekeyFile != null) ''
+        ${normalizeNodekey} ${lib.escapeShellArg (toString icfg.nodekeyFile)} "$RUNTIME_DIRECTORY/node.key" binary || exit 1
+      '';
+      nodekeyFlag = lib.optionalString (
+        icfg.nodekeyFile != null
+      ) " --KeyStore.EnodeKeyFile \"$RUNTIME_DIRECTORY/node.key\"";
+
       # Empty for non-mining instances → their start command stays byte-identical (no
       # rebuild). Captures the coinbase address derived from the sops key. With
       # KeyStore.BlockAuthorAccount it also packages the key into a keystore Nethermind can
@@ -408,7 +432,7 @@ let
         + lib.optionalString (icfg.externalIp != null) " --Network.ExternalIp ${icfg.externalIp}";
     in
     pkgs.writeShellScript "nethermind-${name}-start" ''
-      ${coinbaseSetup}exec ${lib.getExe icfg.package} \
+      ${nodekeySetup}${coinbaseSetup}exec ${lib.getExe icfg.package} \
         --config ${icfg.network} \
         --datadir ${icfg.dataDir} \
         --Init.LogDirectory /var/log/nethermind-${name} \
@@ -442,7 +466,7 @@ let
                 }" \
                 --EthStats.Contact "${icfg.ethstats.contact}" \
         ''} \
-        ${lib.escapeShellArgs icfg.extraArgs}${releaseFlags}${devnetFlags}${miningFlags}
+        ${lib.escapeShellArgs icfg.extraArgs}${releaseFlags}${devnetFlags}${miningFlags}${nodekeyFlag}
     '';
 
   mkService = name: icfg: {
@@ -483,9 +507,10 @@ let
       PrivateTmp = true;
       ReadWritePaths = [ icfg.dataDir ];
     }
-    // lib.optionalAttrs icfg.mining.enable {
+    // lib.optionalAttrs (icfg.mining.enable || icfg.nodekeyFile != null) {
       # /run/nethermind-<name>, 0700 (icfg.user-owned) → the throwaway coinbase-unlock
-      # password (see mkStartScript's coinbaseSetup) never lands in the persistent datadir.
+      # password (see mkStartScript's coinbaseSetup) and the decoded node key never land in the
+      # persistent datadir.
       RuntimeDirectory = "nethermind-${name}";
       RuntimeDirectoryMode = "0700";
     };
