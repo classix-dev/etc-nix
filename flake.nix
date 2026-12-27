@@ -161,6 +161,7 @@
         retc = ./modules/clients/retc.nix;
         fukuii = ./modules/clients/fukuii.nix;
         consensusReplay = ./modules/validation/consensus-replay.nix;
+        era1Export = ./modules/archive/era1-export.nix;
         devnetMesh = ./modules/devnet/mesh.nix;
         devnetNetnsMesh = ./modules/devnet/netns-mesh.nix;
         spamoor = ./modules/devnet/spamoor.nix;
@@ -209,6 +210,8 @@
       checks = forAllSystems (pkgs: {
         # externalIp renders each client's announce-address flag, and nothing when unset.
         external-ip = import ./tests/external-ip.nix { inherit pkgs nixpkgs self; };
+        # Era1 exports: what the script uploads and when it stops the node.
+        era1-export = import ./tests/era1-export.nix { inherit pkgs nixpkgs self; };
         formatting = (treefmtFor pkgs).config.build.check self;
         # A mining core-geth keeps its Etchash datasets where the service may write them.
         ethash-dagdir = import ./tests/ethash-dagdir.nix { inherit pkgs nixpkgs self; };

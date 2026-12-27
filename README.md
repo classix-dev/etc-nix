@@ -27,6 +27,6 @@ first activation, networking, and reading a deploy's exit status.
 ## Outputs
 
 - `lib.{mkReplay,mkDevnet,mkRustPlatform}`
-- `nixosModules.{coreGeth,nethermind,besu,retc,fukuii,consensusReplay,devnetMesh,devnetNetnsMesh,spamoor,ethNetstats,ethstatsHashrateProxy}`
+- `nixosModules.{coreGeth,nethermind,besu,retc,fukuii,consensusReplay,era1Export,devnetMesh,devnetNetnsMesh,spamoor,ethNetstats,ethstatsHashrateProxy}`
 - `packages` / `overlays.default` — the pinned reference client builds
 - `templates.{replay,devnet}`, `apps.replay`
