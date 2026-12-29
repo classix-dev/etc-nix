@@ -95,8 +95,8 @@ let
         package = lib.mkOption {
           type = lib.types.package;
           default = pkgs.callPackage ../../pkgs/fukuii-bin.nix {
-            version = "0.15.0";
-            hash = "sha256-QIMri28kjchRnQbi7HNzJMrZ9nH08hZMJuEQmH3iTOM=";
+            version = "1.0.0";
+            hash = "sha256-eNxHZrbfBRvru9/2a/squxf6yf77o+jVEp5mK0x1v+o=";
           };
           defaultText = lib.literalExpression "pkgs.callPackage ../../pkgs/fukuii-bin.nix { version = …; hash = …; }";
           description = "The fukuii distribution to run (pkgs/fukuii-bin.nix).";
