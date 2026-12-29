@@ -5,7 +5,7 @@
 #
 # The release tarball `fukuii-<version>.tgz` is an sbt-native-packager "universal" dist rooted at
 # `fukuii-<version>/`: bin/fukuii (the bash launcher), lib/*.jar, conf/ (app.conf, the network
-# profiles and conf/base/*, logback.xml, application.ini) and kanela-agent/. The launcher locates
+# profiles and conf/base/*, logback.xml, application.ini) and, before 0.15.8, kanela-agent/. The launcher locates
 # all of it relative to its own path (`$app_home/../lib`, `$app_home/../conf/…`), so the tree is
 # copied to $out as is and bin/fukuii is wrapped in place, never moved.
 #
@@ -13,7 +13,7 @@
 #   - conf/application.ini: -Xmx3g -Xms1g, G1, MaxDirectMemorySize=512M, ExitOnOutOfMemoryError,
 #     and -XX:-ReduceAllocationMerges (a JDK 23+ C2 miscompile upstream will not run a consensus
 #     client without; the node logs an ERROR at start when it is missing).
-#   - -javaagent:kanela-agent (Kamon instrumentation), -Dconfig.file=conf/app.conf,
+#   - -javaagent:kanela-agent (Kamon instrumentation, before 0.15.8), -Dconfig.file=conf/app.conf,
 #     -Dlogback.configurationFile=conf/logback.xml, -XX:DisableIntrinsic=_base64_decodeBlock.
 # A later -J-Xmx / -Dconfig.file on the command line wins over these (last one wins in the JVM).
 # JAVA_OPTS does NOT: the launcher puts it first, so it cannot override application.ini's -Xmx.
@@ -56,7 +56,9 @@ stdenvNoCC.mkDerivation {
     # the launcher no longer has (App.scala: "HIBERNATED: vm-server").
     rm bin/*.bat bin/fukuii-vm
     mkdir -p $out
-    cp -r bin lib conf kanela-agent $out/
+    cp -r bin lib conf $out/
+    # Releases before 0.15.8 also ship the Kanela agent, which their launcher loads.
+    if [ -d kanela-agent ]; then cp -r kanela-agent $out/; fi
     wrapProgram $out/bin/fukuii \
       --set JAVA_HOME ${runtimeJdk} \
       --prefix PATH : ${

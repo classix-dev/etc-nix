@@ -65,8 +65,8 @@
           hash = "sha256-DvLCSqVZrR+nz6+OyUkheyIOSELywztnUvcCrATqA4w=";
         };
         fukuii-bin = pkgs.callPackage ./pkgs/fukuii-bin.nix {
-          version = "0.15.0";
-          hash = "sha256-QIMri28kjchRnQbi7HNzJMrZ9nH08hZMJuEQmH3iTOM=";
+          version = "1.0.0";
+          hash = "sha256-eNxHZrbfBRvru9/2a/squxf6yf77o+jVEp5mK0x1v+o=";
         };
         besu-legacy = pkgs.callPackage ./pkgs/besu-legacy.nix {
           version = "25.11.0";
