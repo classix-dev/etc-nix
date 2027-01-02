@@ -19,17 +19,22 @@
 # file selects the same chain with our settings kept.
 #
 # Sync tiers (syncMode):
-#   snap    — fukuii.sync.do-snap-sync = true, pruning.mode = basic. The ETC default. With no
-#             snap/1 peer within sync.snap-sync.snap-capability-grace-period, SNAP goes dormant
-#             and retries on a fresh pivot; it does not fall back to regular sync on the default
-#             state layout (the pow-snap-peer-wait fallback is path-live only, conf/base/sync.conf).
+#   snap    — fukuii.sync.do-snap-sync = true, pruning.mode = basic. The ETC default. A node that
+#             still holds only its genesis state waits up to sync.snap-sync.pow-snap-peer-wait (10 min)
+#             for snap-capable peers, and with none it imports every block from genesis instead.
 #   full    — do-snap-sync = false, pruning.mode = basic: imports and executes every block from
-#             genesis, keeping recent state only (pruning.history = 64 blocks).
-#   archive — do-snap-sync = false, pruning.mode = archive: every block from genesis, no state
-#             pruning. NOT `--role archive`: that role is a follower that binds no p2p and runs no
+#             genesis, keeping recent state only (state.retention, 512 blocks on ETC).
+#   archive — do-snap-sync = false, pruning.mode = archive: every block from genesis, with the state
+#             of each one readable. do-snap-sync has to be false before the first start: an archive
+#             that starts with SNAP has its history from the block the sync ended at, not from
+#             genesis. NOT `--role archive`: that role is a follower that binds no p2p and runs no
 #             sync (nodebuilder/RoleProfile.scala), so the instance runs the default role, ingest.
-# pruning.mode is fixed when the database is created ("After changing, please delete previous db",
-# conf/base/pruning.conf); changing syncMode on an existing datadir does not convert it.
+# Changing syncMode on an existing datadir: basic to archive starts a history at the current head,
+# and archive to basic is refused at start unless state.archive.drop-history gives the history up
+# (conf/base/pruning.conf).
+#
+# 1.0.0 changed the state layout. It refuses a datadir from 0.16 or earlier at start and leaves it
+# unchanged: delete <datadir>/rocksdb (keep node.key and keystore/) and the node syncs again.
 {
   config,
   lib,
@@ -95,8 +100,8 @@ let
         package = lib.mkOption {
           type = lib.types.package;
           default = pkgs.callPackage ../../pkgs/fukuii-bin.nix {
-            version = "1.0.0";
-            hash = "sha256-eNxHZrbfBRvru9/2a/squxf6yf77o+jVEp5mK0x1v+o=";
+            version = "1.0.1";
+            hash = "sha256-G3lf2TvNsSuWXr/x2EzUqjjTGqUI5i/cE2ezmdnhd6g=";
           };
           defaultText = lib.literalExpression "pkgs.callPackage ../../pkgs/fukuii-bin.nix { version = …; hash = …; }";
           description = "The fukuii distribution to run (pkgs/fukuii-bin.nix).";
@@ -118,9 +123,9 @@ let
           default = "snap";
           description = ''
             snap: SNAP sync, then follow (fukuii's ETC default). full: execute every block from genesis,
-            pruned state. archive: execute every block from genesis, no state pruning. The pruning
-            mode is fixed when the datadir is created; changing this on an existing one does not
-            convert it.
+            pruned state. archive: execute every block from genesis and keep the state of each one. Choose
+            it before the first start: an existing snap or full datadir switched to archive has old
+            state only from that point on, and an archive is refused as snap or full.
           '';
         };
         user = lib.mkOption {
